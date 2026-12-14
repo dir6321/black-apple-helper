@@ -1,0 +1,55 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install Tesseract OCR
+        shell: pwsh
+        run: |
+          choco install tesseract --yes --no-progress
+          $tess = "C:\Program Files\Tesseract-OCR"
+          if (!(Test-Path "$tess\tesseract.exe")) {
+            $cmd = (Get-Command tesseract.exe -ErrorAction Stop).Source
+            $tess = Split-Path $cmd
+          }
+          if (!(Test-Path "$tess\tessdata\eng.traineddata")) {
+            throw "Tesseract language data was not found."
+          }
+          New-Item -ItemType Directory -Force -Path "bundle\tesseract" | Out-Null
+          Copy-Item "$tess\*" "bundle\tesseract" -Recurse -Force
+
+      - name: Build standalone executable
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name "흑사과헬퍼" `
+            --add-data "bundle\tesseract;tesseract" `
+            --collect-all numpy `
+            --collect-all PIL `
+            apple_helper.py
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 흑사과헬퍼-Windows
+          path: dist/흑사과헬퍼.exe
+          if-no-files-found: error
